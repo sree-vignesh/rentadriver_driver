@@ -61,6 +61,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (_driverStatus == null) return Colors.grey;
     if (_driverStatus!.isVerified) return Colors.green;
     if (_driverStatus!.isDLSubmitted) return Colors.orange;
+    if (_driverStatus!.isRejected) return Colors.red;
     return Colors.red;
   }
 
@@ -155,48 +156,61 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             const SizedBox(height: 24),
 
             // Verification Status Card
-            Card(
-              elevation: 4,
-              child: Padding(
-                padding: const EdgeInsets.all(20.0),
-                child: Column(
-                  children: [
-                    Icon(
-                      _getStatusIcon(),
-                      size: 64,
-                      color: _getStatusColor(),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Verification Status',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: Colors.grey[600],
+            InkWell(
+              onTap: (_driverStatus?.isNotVerified ?? false) || (_driverStatus?.isRejected ?? false)
+                  ? () => context.push('/dl-verification')
+                  : null,
+              borderRadius: BorderRadius.circular(8),
+              child: Card(
+                elevation: 4,
+                child: Padding(
+                  padding: const EdgeInsets.all(20.0),
+                  child: Column(
+                    children: [
+                      Icon(
+                        _getStatusIcon(),
+                        size: 64,
+                        color: _getStatusColor(),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Verification Status',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              color: Colors.grey[600],
+                            ),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _getStatusColor().withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: _getStatusColor(),
+                            width: 2,
                           ),
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _getStatusColor().withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: _getStatusColor(),
-                          width: 2,
+                        ),
+                        child: Text(
+                          _getStatusText().toUpperCase(),
+                          style: TextStyle(
+                            color: _getStatusColor(),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
                         ),
                       ),
-                      child: Text(
-                        _getStatusText().toUpperCase(),
-                        style: TextStyle(
-                          color: _getStatusColor(),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
+                      if ((_driverStatus?.isNotVerified ?? false) || (_driverStatus?.isRejected ?? false)) ...[
+                        const SizedBox(height: 16),
+                        ElevatedButton(
+                          onPressed: () => context.push('/dl-verification'),
+                          child: const Text('Complete Verification'),
                         ),
-                      ),
-                    ),
-                  ],
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -247,17 +261,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: Colors.orange),
                   ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.info_outline, color: Colors.orange[800]),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Please complete your driver license verification to start accepting rides.',
-                          style: TextStyle(color: Colors.orange[900]),
+                  child: InkWell(
+                    onTap: () => context.push('/dl-verification'),
+                    child: Row(
+                      children: [
+                        Icon(Icons.info_outline, color: Colors.orange[800]),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Please complete your driver license verification to start accepting rides. Tap here to proceed.',
+                            style: TextStyle(color: Colors.orange[900]),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               if (_driverStatus!.isDLSubmitted)

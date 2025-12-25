@@ -22,8 +22,15 @@ class DriverStatus {
   bool get isVerified => verificationStatus.toLowerCase() == 'verified';
 
   /// Check if DL is submitted
-  bool get isDLSubmitted => verificationStatus.toLowerCase() == 'dl submitted';
+  bool get isDLSubmitted => 
+      verificationStatus.toLowerCase() == 'dl submitted' || 
+      verificationStatus.toUpperCase() == 'DL_SUBMITTED';
 
   /// Check if not verified
-  bool get isNotVerified => verificationStatus.toLowerCase() == 'not verified';
+  bool get isNotVerified => 
+      verificationStatus.toLowerCase() == 'not verified' || 
+      verificationStatus.toUpperCase() == 'NOT_VERIFIED';
+
+  /// Check if rejected
+  bool get isRejected => verificationStatus.toLowerCase() == 'rejected';
 }
