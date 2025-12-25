@@ -1,0 +1,88 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:rentadriver_companion/core/api/api_client.dart';
+import 'package:rentadriver_companion/core/storage/secure_storage.dart';
+import 'package:rentadriver_companion/features/auth/otp_input_screen.dart';
+import 'package:rentadriver_companion/features/auth/phone_input_screen.dart';
+import 'package:rentadriver_companion/features/home/driver_status_service.dart';
+import 'package:rentadriver_companion/features/home/home_screen.dart';
+import 'package:rentadriver_companion/features/profile/profile_input_screen.dart';
+
+/// Provider for GoRouter
+final routerProvider = Provider<GoRouter>((ref) {
+  return GoRouter(
+    initialLocation: '/phone',
+    redirect: (context, state) async {
+      final secureStorage = SecureStorage();
+      final token = await secureStorage.getToken();
+      final isAuthenticated = token != null;
+
+      final isGoingToAuth = state.matchedLocation == '/phone' || 
+                             state.matchedLocation == '/otp';
+      
+      // If not authenticated and trying to access protected routes
+      if (!isAuthenticated && !isGoingToAuth) {
+        return '/phone';
+      }
+
+      // If authenticated and on auth screens, check driver status
+      if (isAuthenticated && isGoingToAuth) {
+        try {
+          final statusService = DriverStatusService(
+            apiClient: ApiClient(secureStorage: secureStorage),
+          );
+          await statusService.getStatus();
+          return '/home'; // Token is valid, go to home
+        } catch (e) {
+          // Token invalid, clear and stay on phone
+          await secureStorage.deleteToken();
+          return '/phone';
+        }
+      }
+
+      return null; // No redirect
+    },
+    routes: [
+      GoRoute(
+        path: '/phone',
+        builder: (context, state) => const PhoneInputScreen(),
+      ),
+      GoRoute(
+        path: '/otp',
+        builder: (context, state) {
+          final phoneNumber = state.extra as String?;
+          if (phoneNumber == null) {
+            return const PhoneInputScreen();
+          }
+          return OtpInputScreen(phoneNumber: phoneNumber);
+        },
+      ),
+      GoRoute(
+        path: '/profile',
+        builder: (context, state) => const ProfileInputScreen(),
+      ),
+      GoRoute(
+        path: '/home',
+        builder: (context, state) => const HomeScreen(),
+      ),
+    ],
+    errorBuilder: (context, state) => Scaffold(
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.error_outline, size: 64, color: Colors.red),
+            const SizedBox(height: 16),
+            Text('Page not found: ${state.matchedLocation}'),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () => context.go('/phone'),
+              child: const Text('Go to Home'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+});
