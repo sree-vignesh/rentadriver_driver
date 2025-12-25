@@ -82,13 +82,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Driver Dashboard'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout),
-            onPressed: _logout,
-            tooltip: 'Logout',
-          ),
-        ],
+        actions: _buildAppBarActions(),
       ),
       body: SafeArea(
         child: _isLoading
@@ -98,6 +92,169 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 : _buildContent(),
       ),
     );
+  }
+
+  List<Widget> _buildAppBarActions() {
+    if (_isLoading || _driverStatus == null) {
+      return [
+        IconButton(
+          icon: const Icon(Icons.logout),
+          onPressed: _logout,
+          tooltip: 'Logout',
+        ),
+      ];
+    }
+
+    return [
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8.0),
+        child: InkWell(
+          onTap: _showVerificationDetails,
+          borderRadius: BorderRadius.circular(20),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: _getStatusColor().withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: _getStatusColor(), width: 1.5),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(_getStatusIcon(), size: 16, color: _getStatusColor()),
+                const SizedBox(width: 6),
+                Text(
+                  _getStatusText().toUpperCase(),
+                  style: TextStyle(
+                    color: _getStatusColor(),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(width: 8),
+      GestureDetector(
+        onTap: _showVerificationDetails,
+        child: const CircleAvatar(
+          radius: 16,
+          backgroundColor: Colors.blueAccent,
+          child: Icon(Icons.person, size: 20, color: Colors.white),
+        ),
+      ),
+      const SizedBox(width: 8),
+      IconButton(
+        icon: const Icon(Icons.logout, size: 20),
+        onPressed: _logout,
+        tooltip: 'Logout',
+      ),
+      const SizedBox(width: 4),
+    ];
+  }
+
+  void _showVerificationDetails() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey[300],
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 24),
+              Icon(
+                _getStatusIcon(),
+                size: 64,
+                color: _getStatusColor(),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Verification Status',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: Colors.grey[600],
+                    ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _getStatusText().toUpperCase(),
+                style: TextStyle(
+                  color: _getStatusColor(),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 24,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                _getStatusDescription(),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 16),
+              ),
+              const SizedBox(height: 24),
+              if (_driverStatus?.isNotVerified ?? false || (_driverStatus?.isRejected ?? false))
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      context.push('/dl-verification');
+                    },
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text('Complete Verification'),
+                  ),
+                ),
+              if (_driverStatus?.isVerified ?? false)
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text('Close'),
+                  ),
+                ),
+              const SizedBox(height: 16),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  String _getStatusDescription() {
+    if (_driverStatus == null) return 'No status information available.';
+    if (_driverStatus!.isVerified) {
+      return 'You are verified! You can now accept ride requests and start earning.';
+    }
+    if (_driverStatus!.isDLSubmitted) {
+      return 'Your driving license has been submitted and is currently under review. We will notify you once it is approved.';
+    }
+    if (_driverStatus!.isRejected) {
+      return 'Your verification was rejected. Please review your details and re-submit for verification.';
+    }
+    return 'Please complete your driver license verification to start participating in the platform.';
   }
 
   Widget _buildErrorView() {
@@ -155,72 +312,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
             const SizedBox(height: 24),
 
-            // Verification Status Card
-            InkWell(
-              onTap: (_driverStatus?.isNotVerified ?? false) || (_driverStatus?.isRejected ?? false)
-                  ? () => context.push('/dl-verification')
-                  : null,
-              borderRadius: BorderRadius.circular(8),
-              child: Card(
-                elevation: 4,
-                child: Padding(
-                  padding: const EdgeInsets.all(20.0),
-                  child: Column(
-                    children: [
-                      Icon(
-                        _getStatusIcon(),
-                        size: 64,
-                        color: _getStatusColor(),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Verification Status',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              color: Colors.grey[600],
-                            ),
-                      ),
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _getStatusColor().withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: _getStatusColor(),
-                            width: 2,
-                          ),
-                        ),
-                        child: Text(
-                          _getStatusText().toUpperCase(),
-                          style: TextStyle(
-                            color: _getStatusColor(),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
-                        ),
-                      ),
-                      if ((_driverStatus?.isNotVerified ?? false) || (_driverStatus?.isRejected ?? false)) ...[
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: () => context.push('/dl-verification'),
-                          child: const Text('Complete Verification'),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
             // Due Amount Card
             Card(
               elevation: 4,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               child: Padding(
-                padding: const EdgeInsets.all(20.0),
+                padding: const EdgeInsets.all(24.0),
                 child: Column(
                   children: [
                     const Icon(
@@ -249,77 +346,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 24),
-
-            // Status-specific messages
-            if (_driverStatus != null) ...[
-              if (_driverStatus!.isNotVerified)
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.orange[50],
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.orange),
-                  ),
-                  child: InkWell(
-                    onTap: () => context.push('/dl-verification'),
-                    child: Row(
-                      children: [
-                        Icon(Icons.info_outline, color: Colors.orange[800]),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'Please complete your driver license verification to start accepting rides. Tap here to proceed.',
-                            style: TextStyle(color: Colors.orange[900]),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              if (_driverStatus!.isDLSubmitted)
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.blue[50],
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.blue),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.pending_outlined, color: Colors.blue[800]),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Your documents are under review. You will be notified once verified.',
-                          style: TextStyle(color: Colors.blue[900]),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (_driverStatus!.isVerified)
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.green[50],
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.green),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.check_circle_outline, color: Colors.green[800]),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'You are verified! You can now accept ride requests.',
-                          style: TextStyle(color: Colors.green[900]),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
           ],
         ),
       ),
