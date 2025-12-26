@@ -128,8 +128,10 @@ class _DlVerificationPageState extends State<DlVerificationPage> {
       
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('DL submitted successfully. Waiting for approval.'),
+          SnackBar(
+            content: const Text('DL submitted successfully. Waiting for approval.'),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             backgroundColor: Colors.green,
           ),
         );
@@ -145,16 +147,21 @@ class _DlVerificationPageState extends State<DlVerificationPage> {
     }
   }
 
+  Color _getStatusColor() {
+    switch (_verificationStatus) {
+      case 'DL_SUBMITTED': return const Color(0xFFFBBC05);
+      case 'VERIFIED': return const Color(0xFF34A853);
+      case 'REJECTED': return const Color(0xFFEA4335);
+      default: return Colors.grey;
+    }
+  }
+
   String _getStatusDisplay() {
     switch (_verificationStatus) {
-      case 'DL_SUBMITTED':
-        return '⏳ Under Review';
-      case 'VERIFIED':
-        return '✅ Verified';
-      case 'REJECTED':
-        return '❌ Rejected (Reapply)';
-      default:
-        return 'Not Verified';
+      case 'DL_SUBMITTED': return 'In Review';
+      case 'VERIFIED': return 'Verified';
+      case 'REJECTED': return 'Rejected';
+      default: return 'Not Started';
     }
   }
 
@@ -164,176 +171,302 @@ class _DlVerificationPageState extends State<DlVerificationPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    
     if (_isInitializing) {
       return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+        body: Center(
+          child: CircularProgressIndicator(strokeWidth: 3),
+        ),
       );
     }
 
     final isLocked = _isFormLocked();
+    final statusColor = _getStatusColor();
 
     return Scaffold(
+      backgroundColor: theme.colorScheme.surface,
       appBar: AppBar(
-        title: const Text('Driving License Verification'),
+        title: const Text('DL Verification'),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
+        padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
         child: Form(
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Status area
+              // Header Status Card
               Card(
-                color: Colors.blue.shade50,
+                color: statusColor.withValues(alpha: 0.1),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: BorderSide(color: statusColor.withValues(alpha: 0.2), width: 1),
+                ),
                 child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
+                  padding: const EdgeInsets.all(20.0),
+                  child: Row(
                     children: [
-                      const Text(
-                        'Verification Status',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: statusColor.withValues(alpha: 0.2),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          _getStatusIcon(),
+                          color: statusColor,
+                          size: 28,
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        _getStatusDisplay(),
-                        style: TextStyle(
-                          fontSize: 18,
-                          color: Colors.blue.shade900,
-                          fontWeight: FontWeight.w500,
+                      const SizedBox(width: 20),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Verification Status',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: Colors.grey[600],
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              _getStatusDisplay(),
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: statusColor,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 32),
 
               if (!isLocked) ...[
-                // CAPTCHA area
-                if (_captchaBase64 != null)
-                  Column(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: Colors.grey.shade300),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Image.memory(
-                          base64Decode(_captchaBase64!),
-                          height: 60,
-                          fit: BoxFit.contain,
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: _isLoading ? null : _startSession,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Refresh CAPTCHA'),
-                      ),
-                    ],
-                  )
-                else
-                  const Center(child: Text('Failed to load CAPTCHA')),
-                
-                const SizedBox(height: 16),
-
-                TextFormField(
-                  controller: _dlController,
-                  enabled: !_isLoading,
-                  decoration: const InputDecoration(
-                    labelText: 'DL Number',
-                    hintText: 'e.g., MH1220101234567',
-                    prefixIcon: Icon(Icons.badge),
+                // Instruction Text
+                Text(
+                  'Enter License Details',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.2,
                   ),
-                  validator: (v) => v!.isEmpty ? 'Enter DL number' : null,
-                  textCapitalization: TextCapitalization.characters,
                 ),
-                const SizedBox(height: 16),
-
-                TextFormField(
-                  controller: _dobController,
-                  enabled: !_isLoading,
-                  readOnly: true,
-                  onTap: _selectDate,
-                  decoration: const InputDecoration(
-                    labelText: 'Date of Birth',
-                    hintText: 'DD-MM-YYYY',
-                    prefixIcon: Icon(Icons.calendar_today),
+                const SizedBox(height: 8),
+                Text(
+                  'Please provide your details exactly as shown on your Driving License.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: Colors.grey[600],
+                    height: 1.5,
                   ),
-                  validator: (v) => v!.isEmpty ? 'Select Date of Birth' : null,
-                ),
-                const SizedBox(height: 16),
-
-                TextFormField(
-                  controller: _captchaController,
-                  enabled: !_isLoading,
-                  decoration: const InputDecoration(
-                    labelText: 'CAPTCHA',
-                    hintText: 'Enter characters shown above',
-                    prefixIcon: Icon(Icons.security),
-                  ),
-                  validator: (v) => v!.isEmpty ? 'Enter CAPTCHA' : null,
                 ),
                 const SizedBox(height: 24),
 
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20.0),
+                    child: Column(
+                      children: [
+                        // CAPTCHA area
+                        if (_captchaBase64 != null)
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            margin: const EdgeInsets.only(bottom: 24),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: Colors.grey[100]!),
+                            ),
+                            child: Column(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Image.memory(
+                                    base64Decode(_captchaBase64!),
+                                    height: 50,
+                                    fit: BoxFit.contain,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                InkWell(
+                                  onTap: _isLoading ? null : _startSession,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.refresh_rounded, size: 16, color: theme.colorScheme.primary),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        'Refresh CAPTCHA',
+                                        style: TextStyle(
+                                          color: theme.colorScheme.primary,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        
+                        TextFormField(
+                          controller: _dlController,
+                          enabled: !_isLoading,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                          decoration: const InputDecoration(
+                            labelText: 'DL Number',
+                            hintText: 'e.g., MH1220101234567',
+                            prefixIcon: Icon(Icons.badge_rounded),
+                          ),
+                          validator: (v) => v!.isEmpty ? 'Required' : null,
+                          textCapitalization: TextCapitalization.characters,
+                        ),
+                        const SizedBox(height: 16),
+
+                        TextFormField(
+                          controller: _dobController,
+                          enabled: !_isLoading,
+                          readOnly: true,
+                          onTap: _selectDate,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                          decoration: const InputDecoration(
+                            labelText: 'Date of Birth',
+                            hintText: 'DD-MM-YYYY',
+                            prefixIcon: Icon(Icons.calendar_month_rounded),
+                          ),
+                          validator: (v) => v!.isEmpty ? 'Required' : null,
+                        ),
+                        const SizedBox(height: 16),
+
+                        TextFormField(
+                          controller: _captchaController,
+                          enabled: !_isLoading,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                          decoration: const InputDecoration(
+                            labelText: 'CAPTCHA',
+                            hintText: 'Enter code shown above',
+                            prefixIcon: Icon(Icons.security_rounded),
+                          ),
+                          validator: (v) => v!.isEmpty ? 'Required' : null,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                
+                const SizedBox(height: 32),
+
                 if (_errorMessage != null)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Text(
-                      _errorMessage!,
-                      style: const TextStyle(color: Colors.red),
-                      textAlign: TextAlign.center,
+                    padding: const EdgeInsets.only(bottom: 24),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.red[50],
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.red[100]!),
+                      ),
+                      child: Text(
+                        _errorMessage!,
+                        style: TextStyle(color: Colors.red[900], fontSize: 13),
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ),
 
                 ElevatedButton(
                   onPressed: _isLoading ? null : _submit,
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                  ),
                   child: _isLoading
                       ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          height: 24,
+                          width: 24,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                          ),
                         )
-                      : const Text('Submit'),
+                      : const Text('Verify & Submit'),
                 ),
-              ] else if (_verificationStatus == 'DL_SUBMITTED')
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 32),
-                  child: Column(
-                    children: [
-                      Icon(Icons.hourglass_empty, size: 64, color: Colors.blue),
-                      SizedBox(height: 16),
-                      Text(
-                        'Your DL has been submitted and is under review.\nPlease check back later.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 16),
-                      ),
-                    ],
-                  ),
-                )
-              else if (_verificationStatus == 'VERIFIED')
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 32),
-                  child: Column(
-                    children: [
-                      Icon(Icons.check_circle, size: 64, color: Colors.green),
-                      SizedBox(height: 16),
-                      Text(
-                        'Your Driving License is verified!',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                ),
+              ] else ...[
+                // Locked States
+                _buildLockedState(theme),
+              ],
+              const SizedBox(height: 40),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Widget _buildLockedState(ThemeData theme) {
+    final statusColor = _getStatusColor();
+    final isVerified = _verificationStatus == 'VERIFIED';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(32),
+        border: Border.all(color: Colors.grey[100]!),
+      ),
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(32),
+            decoration: BoxDecoration(
+              color: statusColor.withValues(alpha: 0.1),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              isVerified ? Icons.check_circle_rounded : Icons.hourglass_top_rounded,
+              size: 64,
+              color: statusColor,
+            ),
+          ),
+          const SizedBox(height: 32),
+          Text(
+            isVerified ? 'Verification Complete!' : 'Submission Received',
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w900,
+              letterSpacing: -0.5,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            isVerified 
+              ? 'Your driving license has been successfully verified. You are now authorized to accept rides.' 
+              : 'Your application is being processed by our team. You will be notified once the review is complete.',
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: Colors.grey[600],
+              height: 1.6,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          if (isVerified) ...[
+            const SizedBox(height: 48),
+             ElevatedButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Return to Home'),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  IconData _getStatusIcon() {
+    switch (_verificationStatus) {
+      case 'DL_SUBMITTED': return Icons.hourglass_empty_rounded;
+      case 'VERIFIED': return Icons.check_circle_rounded;
+      case 'REJECTED': return Icons.cancel_rounded;
+      default: return Icons.info_outline_rounded;
+    }
   }
 }

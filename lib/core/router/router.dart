@@ -72,22 +72,58 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const DlVerificationPage(),
       ),
     ],
-    errorBuilder: (context, state) => Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.error_outline, size: 64, color: Colors.red),
-            const SizedBox(height: 16),
-            Text('Page not found: ${state.matchedLocation}'),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: () => context.go('/phone'),
-              child: const Text('Go to Home'),
+    errorBuilder: (context, state) {
+      final theme = Theme.of(context);
+      return Scaffold(
+        backgroundColor: theme.colorScheme.surface,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(32.0),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: Colors.red[50],
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.error_outline_rounded,
+                      size: 64,
+                      color: Colors.redAccent,
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+                  Text(
+                    'Page Not Found',
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'The page "${state.matchedLocation}" could not be found. Please check the URL or return home.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.grey[600], height: 1.5),
+                  ),
+                  const SizedBox(height: 48),
+                  SizedBox(
+                    width: 200,
+                    child: ElevatedButton.icon(
+                      onPressed: () => context.go('/phone'),
+                      icon: const Icon(Icons.home_rounded, size: 20),
+                      label: const Text('Go Home'),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ],
+          ),
         ),
-      ),
-    ),
+      );
+    },
   );
 });
