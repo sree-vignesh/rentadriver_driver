@@ -12,7 +12,9 @@ class Driver {
   final String? email;
   final String? city;
   final String? language;
+  @JsonKey(defaultValue: 'NOT_VERIFIED')
   final String verificationStatus;
+  @JsonKey(defaultValue: 'ACTIVE')
   final String accountStatus;
   final List<Ride>? rides;
   final List<Payment>? payments;
@@ -25,8 +27,8 @@ class Driver {
     this.email,
     this.city,
     this.language,
-    required this.verificationStatus,
-    required this.accountStatus,
+    this.verificationStatus = 'NOT_VERIFIED',
+    this.accountStatus = 'ACTIVE',
     this.rides,
     this.payments,
     this.drivingLicenses,

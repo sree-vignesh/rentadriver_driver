@@ -484,7 +484,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         children: [
                           _buildStatItem('Rides', _driver?.rides?.length.toString() ?? '0'),
                           const SizedBox(width: 32),
-                          _buildStatItem('Rating', '4.8'),
+                          // _buildStatItem('Rating', '4.8'),
                           const SizedBox(width: 32),
                           _buildStatItem('Status', isDue ? 'Blocked' : 'Active'),
                         ],

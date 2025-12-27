@@ -7,9 +7,9 @@ part of 'driver_status.dart';
 // **************************************************************************
 
 DriverStatus _$DriverStatusFromJson(Map<String, dynamic> json) => DriverStatus(
-  verificationStatus: json['verificationStatus'] as String,
-  accountStatus: json['accountStatus'] as String,
-  dueAmount: toDouble(json['dueAmount']),
+  verificationStatus: json['verificationStatus'] as String? ?? 'NOT_VERIFIED',
+  accountStatus: json['accountStatus'] as String? ?? 'ACTIVE',
+  dueAmount: json['dueAmount'] == null ? 0.0 : toDouble(json['dueAmount']),
 );
 
 Map<String, dynamic> _$DriverStatusToJson(DriverStatus instance) =>

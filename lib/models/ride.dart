@@ -7,7 +7,8 @@ part 'ride.g.dart';
 class Ride {
   final String id;
   final String? driverId;
-  final String customerId;
+  final String? customerId;
+  @JsonKey(name: 'customerName', defaultValue: 'Guest')
   final String customerName;
   @JsonKey(fromJson: toDouble)
   final double amount;
@@ -15,26 +16,31 @@ class Ride {
   final double fare;
   @JsonKey(fromJson: toDouble)
   final double distance;
+  @JsonKey(defaultValue: 'OPEN')
   final String status;
+  @JsonKey(defaultValue: '')
   final String start;
+  @JsonKey(defaultValue: '')
   final String end;
+  @JsonKey(fromJson: toDateTime)
   final DateTime date;
+  @JsonKey(defaultValue: '')
   final String time;
 
   Ride({
     required this.id,
     this.driverId,
-    required this.customerId,
+    this.customerId,
     this.customerName = 'Guest',
-    required this.amount,
-    required this.fare,
-    required this.distance,
-    required this.status,
-    required this.start,
-    required this.end,
-    required this.date,
-    required this.time,
-  });
+    this.amount = 0.0,
+    this.fare = 0.0,
+    this.distance = 0.0,
+    this.status = 'OPEN',
+    this.start = '',
+    this.end = '',
+    DateTime? date,
+    this.time = '',
+  }) : date = date ?? DateTime.fromMillisecondsSinceEpoch(0);
 
   factory Ride.fromJson(Map<String, dynamic> json) => _$RideFromJson(json);
   Map<String, dynamic> toJson() => _$RideToJson(this);

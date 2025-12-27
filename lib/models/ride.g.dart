@@ -9,16 +9,16 @@ part of 'ride.dart';
 Ride _$RideFromJson(Map<String, dynamic> json) => Ride(
   id: json['id'] as String,
   driverId: json['driverId'] as String?,
-  customerId: json['customerId'] as String,
+  customerId: json['customerId'] as String?,
   customerName: json['customerName'] as String? ?? 'Guest',
-  amount: toDouble(json['amount']),
-  fare: toDouble(json['fare']),
-  distance: toDouble(json['distance']),
-  status: json['status'] as String,
-  start: json['start'] as String,
-  end: json['end'] as String,
-  date: DateTime.parse(json['date'] as String),
-  time: json['time'] as String,
+  amount: json['amount'] == null ? 0.0 : toDouble(json['amount']),
+  fare: json['fare'] == null ? 0.0 : toDouble(json['fare']),
+  distance: json['distance'] == null ? 0.0 : toDouble(json['distance']),
+  status: json['status'] as String? ?? 'OPEN',
+  start: json['start'] as String? ?? '',
+  end: json['end'] as String? ?? '',
+  date: toDateTime(json['date']),
+  time: json['time'] as String? ?? '',
 );
 
 Map<String, dynamic> _$RideToJson(Ride instance) => <String, dynamic>{

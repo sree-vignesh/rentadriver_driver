@@ -13,8 +13,8 @@ Driver _$DriverFromJson(Map<String, dynamic> json) => Driver(
   email: json['email'] as String?,
   city: json['city'] as String?,
   language: json['language'] as String?,
-  verificationStatus: json['verificationStatus'] as String,
-  accountStatus: json['accountStatus'] as String,
+  verificationStatus: json['verificationStatus'] as String? ?? 'NOT_VERIFIED',
+  accountStatus: json['accountStatus'] as String? ?? 'ACTIVE',
   rides: (json['rides'] as List<dynamic>?)
       ?.map((e) => Ride.fromJson(e as Map<String, dynamic>))
       .toList(),

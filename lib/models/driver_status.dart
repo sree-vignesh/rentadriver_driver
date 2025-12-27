@@ -6,15 +6,17 @@ part 'driver_status.g.dart';
 /// Response from GET /driver/status
 @JsonSerializable()
 class DriverStatus {
+  @JsonKey(defaultValue: 'NOT_VERIFIED')
   final String verificationStatus;
+  @JsonKey(defaultValue: 'ACTIVE')
   final String accountStatus;
   @JsonKey(fromJson: toDouble)
   final double dueAmount;
 
   DriverStatus({
-    required this.verificationStatus,
-    required this.accountStatus,
-    required this.dueAmount,
+    this.verificationStatus = 'NOT_VERIFIED',
+    this.accountStatus = 'ACTIVE',
+    this.dueAmount = 0.0,
   });
 
   factory DriverStatus.fromJson(Map<String, dynamic> json) =>
