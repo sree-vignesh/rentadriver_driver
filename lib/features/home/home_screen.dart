@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:rentadriver_companion/core/auth/auth_provider.dart';
 import 'package:rentadriver_companion/features/home/home_service.dart';
 import 'package:rentadriver_companion/models/driver.dart';
@@ -293,7 +294,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               const Spacer(),
               Text(
-                '${ride.time} • ${ride.distance} km',
+                '${DateFormat.yMMMd().format(ride.date)} • ${ride.distance} km',
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontWeight: FontWeight.w700,
                   color: Colors.grey[600],
