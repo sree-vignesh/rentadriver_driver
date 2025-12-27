@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:rentadriver_companion/core/api/api_client.dart';
-import 'package:rentadriver_companion/core/storage/secure_storage.dart';
-import 'package:rentadriver_companion/features/profile/profile_service.dart';
+import 'package:rentadriver_companion/features/home/home_service.dart';
 import 'package:rentadriver_companion/models/auth_models.dart';
 
 class ProfileInputScreen extends ConsumerStatefulWidget {
@@ -51,9 +49,7 @@ class _ProfileInputScreenState extends ConsumerState<ProfileInputScreen> {
     });
 
     try {
-      final profileService = ProfileService(
-        apiClient: ApiClient(secureStorage: SecureStorage()),
-      );
+      final homeService = ref.read(homeServiceProvider);
 
       final profile = ProfileRequest(
         name: _nameController.text.trim(),
@@ -64,7 +60,7 @@ class _ProfileInputScreenState extends ConsumerState<ProfileInputScreen> {
         language: _selectedLanguage,
       );
 
-      await profileService.submitProfile(profile);
+      await homeService.updateProfile(profile);
 
       if (mounted) {
         context.go('/home');

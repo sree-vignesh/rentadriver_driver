@@ -1,4 +1,5 @@
 import 'package:json_annotation/json_annotation.dart';
+import 'package:rentadriver_companion/core/utils/parsers.dart';
 
 part 'driver_status.g.dart';
 
@@ -6,10 +7,13 @@ part 'driver_status.g.dart';
 @JsonSerializable()
 class DriverStatus {
   final String verificationStatus;
+  final String accountStatus;
+  @JsonKey(fromJson: toDouble)
   final double dueAmount;
 
   DriverStatus({
     required this.verificationStatus,
+    required this.accountStatus,
     required this.dueAmount,
   });
 

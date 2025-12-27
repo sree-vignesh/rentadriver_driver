@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:rentadriver_companion/core/api/api_client.dart';
 import 'package:rentadriver_companion/core/auth/auth_provider.dart';
-import 'package:rentadriver_companion/core/storage/secure_storage.dart';
-import 'package:rentadriver_companion/features/home/driver_status_service.dart';
+import 'package:rentadriver_companion/features/home/home_service.dart';
+import 'package:rentadriver_companion/models/driver.dart';
 import 'package:rentadriver_companion/models/driver_status.dart';
-
+import 'package:rentadriver_companion/models/ride.dart';
 import 'package:shimmer/shimmer.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -17,38 +16,50 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  DriverStatus? _driverStatus;
+  int _currentIndex = 0;
+  DriverStatus? _status;
+  Driver? _driver;
+  List<Ride> _rides = [];
   bool _isLoading = true;
   String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
-    _loadDriverStatus();
+    _loadAllData();
   }
 
-  Future<void> _loadDriverStatus() async {
+  Future<void> _loadAllData() async {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
     try {
-      final statusService = DriverStatusService(
-        apiClient: ApiClient(secureStorage: SecureStorage()),
-      );
+      final service = ref.read(homeServiceProvider);
+      
+      // Fetch status, driver info, and rides feed in parallel
+      final results = await Future.wait([
+        service.getStatus(),
+        service.getDriverInfo(),
+        service.getRidesFeed(),
+      ]);
 
-      final status = await statusService.getStatus();
-
-      setState(() {
-        _driverStatus = status;
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _status = results[0] as DriverStatus;
+          _driver = results[1] as Driver;
+          _rides = results[2] as List<Ride>;
+          _isLoading = false;
+        });
+      }
     } catch (e) {
-      setState(() {
-        _errorMessage = e.toString();
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _errorMessage = e.toString();
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -59,129 +70,599 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
-  Color _getStatusColor() {
-    if (_driverStatus == null) return Colors.grey;
-    if (_driverStatus!.isVerified) return const Color(0xFF34A853);
-    if (_driverStatus!.isDLSubmitted) return const Color(0xFFFBBC05);
-    if (_driverStatus!.isRejected) return const Color(0xFFEA4335);
-    return const Color(0xFFEA4335);
-  }
-
-  IconData _getStatusIcon() {
-    if (_driverStatus == null) return Icons.help_outline_rounded;
-    if (_driverStatus!.isVerified) return Icons.verified_rounded;
-    if (_driverStatus!.isDLSubmitted) return Icons.pending_actions_rounded;
-    return Icons.error_outline_rounded;
-  }
-
-  String _getStatusText() {
-    if (_driverStatus == null) return 'Unknown';
-    switch (_driverStatus!.verificationStatus) {
-      case 'DL_SUBMITTED': return 'In Review';
-      case 'VERIFIED': return 'Verified';
-      case 'REJECTED': return 'Rejected';
-      default: return 'Not Verified';
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     
     return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
-      appBar: AppBar(
-        title: Text(
-          'RentADriver',
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w900,
-            color: theme.colorScheme.primary,
-            letterSpacing: -1,
-          ),
-        ),
-        actions: _buildAppBarActions(theme),
-      ),
+      backgroundColor: const Color(0xFFF8FAFC),
+      appBar: _buildAppBar(theme),
       body: SafeArea(
         child: _isLoading
             ? _buildShimmerLoading(theme)
-            : RefreshIndicator(
-                onRefresh: _loadDriverStatus,
-                child: _errorMessage != null
-                    ? _buildErrorView(theme)
-                    : _buildContent(theme),
+            : _errorMessage != null
+                ? _buildErrorView(theme)
+                : IndexedStack(
+                    index: _currentIndex,
+                    children: [
+                      _buildMarketplaceView(theme),
+                      _buildDashboardView(theme),
+                      _buildAccountView(theme),
+                    ],
+                  ),
+      ),
+      bottomNavigationBar: _buildBottomNav(theme),
+    );
+  }
+
+  PreferredSizeWidget _buildAppBar(ThemeData theme) {
+    return AppBar(
+      backgroundColor: Colors.white,
+      elevation: 0,
+      centerTitle: false,
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _currentIndex == 0 
+                ? 'Ride Marketplace' 
+                : _currentIndex == 1 
+                    ? 'My Dashboard' 
+                    : 'Account Settings',
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w900,
+              color: const Color(0xFF0F172A),
+              letterSpacing: -0.5,
+            ),
+          ),
+          if (_currentIndex == 0)
+            Text(
+              'Available rides near you',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: Colors.grey[500],
+                fontWeight: FontWeight.w600,
               ),
+            ),
+        ],
+      ),
+      actions: [
+        if (!_isLoading && _status != null)
+          _buildVerificationPill(theme),
+        const SizedBox(width: 8),
+      ],
+    );
+  }
+
+  Widget _buildVerificationPill(ThemeData theme) {
+    final statusColor = _getStatusColor();
+    return Center(
+      child: InkWell(
+        onTap: _showVerificationDetails,
+        borderRadius: BorderRadius.circular(24),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          margin: const EdgeInsets.only(right: 16),
+          decoration: BoxDecoration(
+            color: statusColor.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: statusColor.withValues(alpha: 0.2), width: 1),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(_getStatusIcon(), size: 14, color: statusColor),
+              const SizedBox(width: 6),
+              Text(
+                _getStatusText(),
+                style: TextStyle(
+                  color: statusColor,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 11,
+                  letterSpacing: 0.2,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 
-  List<Widget> _buildAppBarActions(ThemeData theme) {
-    if (_isLoading || _driverStatus == null) {
-      return [
-        IconButton(
-          icon: const Icon(Icons.logout_rounded),
-          onPressed: _logout,
-          tooltip: 'Logout',
+  Widget _buildBottomNav(ThemeData theme) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 20,
+            offset: const Offset(0, -5),
+          ),
+        ],
+      ),
+      child: BottomNavigationBar(
+        currentIndex: _currentIndex,
+        onTap: (index) => setState(() => _currentIndex = index),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        type: BottomNavigationBarType.fixed,
+        selectedItemColor: theme.colorScheme.primary,
+        unselectedItemColor: Colors.grey[400],
+        selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+        unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.explore_rounded),
+            activeIcon: Icon(Icons.explore_rounded),
+            label: 'Marketplace',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.dashboard_rounded),
+            activeIcon: Icon(Icons.dashboard_rounded),
+            label: 'Dashboard',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.person_rounded),
+            activeIcon: Icon(Icons.person_rounded),
+            label: 'Account',
+          ),
+        ],
+      ),
+    );
+  }
+
+  // --- Marketplace View ---
+  Widget _buildMarketplaceView(ThemeData theme) {
+    if (_rides.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.directions_car_rounded, size: 64, color: Colors.grey[300]),
+            const SizedBox(height: 16),
+            Text(
+              'No rides available right now',
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: Colors.grey[600],
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'We\'ll notify you when new rides appear.',
+              style: theme.textTheme.bodySmall?.copyWith(color: Colors.grey[500]),
+            ),
+            const SizedBox(height: 24),
+            TextButton.icon(
+              onPressed: _loadAllData,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Refresh Feed'),
+            ),
+          ],
         ),
-        const SizedBox(width: 8),
-      ];
+      );
     }
 
-    final statusColor = _getStatusColor();
+    return RefreshIndicator(
+      onRefresh: _loadAllData,
+      child: ListView.separated(
+        padding: const EdgeInsets.all(20),
+        itemCount: _rides.length,
+        separatorBuilder: (context, index) => const SizedBox(height: 16),
+        itemBuilder: (context, index) => _buildRideCard(theme, _rides[index]),
+      ),
+    );
+  }
 
-    return [
-      Center(
-        child: InkWell(
-          onTap: _showVerificationDetails,
-          borderRadius: BorderRadius.circular(24),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: statusColor.withValues(alpha: 0.2), width: 1),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(_getStatusIcon(), size: 14, color: statusColor),
-                const SizedBox(width: 6),
-                Text(
-                  _getStatusText(),
+  Widget _buildRideCard(ThemeData theme, Ride ride) {
+    final isBlocked = _status?.accountStatus == 'PAYMENT_BLOCKED';
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFFF1F5F9)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '₹${ride.fare.toStringAsFixed(0)}',
                   style: TextStyle(
-                    color: statusColor,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 11,
-                    letterSpacing: 0.2,
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${ride.time} • ${ride.distance} km',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: Colors.grey[600],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _buildLocationRow(Icons.radio_button_checked_rounded, const Color(0xFF1A73E8), ride.start),
+          Padding(
+            padding: const EdgeInsets.only(left: 11),
+            child: Container(
+              height: 16,
+              width: 2,
+              color: Colors.grey[100],
+            ),
+          ),
+          _buildLocationRow(Icons.location_on_rounded, const Color(0xFFEA4335), ride.end),
+          const SizedBox(height: 20),
+          Divider(color: Colors.grey[50]),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Customer',
+                      style: theme.textTheme.bodySmall?.copyWith(color: Colors.grey[500]),
+                    ),
+                    Text(
+                      ride.customerName,
+                      style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+              ),
+              ElevatedButton(
+                onPressed: isBlocked ? null : () => _acceptRide(ride),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isBlocked ? Colors.grey[200] : theme.colorScheme.primary,
+                  minimumSize: const Size(120, 48),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                ),
+                child: Text(
+                  isBlocked ? 'Blocked' : 'Accept Ride',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLocationRow(IconData icon, Color color, String address) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            address,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF334155),
+              fontSize: 14,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _acceptRide(Ride ride) async {
+    try {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(child: CircularProgressIndicator()),
+      );
+
+      await ref.read(homeServiceProvider).acceptRide(ride.id);
+      
+      if (mounted) {
+        Navigator.pop(context); // Pop loading
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Successfully accepted ride to ${ride.end}'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        _loadAllData();
+      }
+    } catch (e) {
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString()), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  // --- Dashboard View ---
+  Widget _buildDashboardView(ThemeData theme) {
+    final isDue = (_status?.dueAmount ?? 0) > 0;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Premium Wallet Card
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: isDue 
+                    ? [const Color(0xFF1E293B), const Color(0xFF0F172A)]
+                    : [const Color(0xFF2563EB), const Color(0xFF1D4ED8)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(32),
+              boxShadow: [
+                BoxShadow(
+                  color: (isDue ? const Color(0xFF1E293B) : const Color(0xFF2563EB)).withValues(alpha: 0.3),
+                  blurRadius: 24,
+                  offset: const Offset(0, 12),
+                ),
+              ],
+            ),
+            child: Stack(
+              children: [
+                Positioned(
+                  right: -40,
+                  top: -40,
+                  child: CircleAvatar(
+                    radius: 100,
+                    backgroundColor: Colors.white.withValues(alpha: 0.03),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(32.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Total Outstanding',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: Colors.white.withValues(alpha: 0.7),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                '₹${_status?.dueAmount.toStringAsFixed(2) ?? '0.00'}',
+                                style: theme.textTheme.displaySmall?.copyWith(
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.white,
+                                  letterSpacing: -1,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.1),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.account_balance_wallet_rounded, color: Colors.white, size: 28),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 32),
+                      Row(
+                        children: [
+                          _buildStatItem('Rides', _driver?.rides?.length.toString() ?? '0'),
+                          const SizedBox(width: 32),
+                          _buildStatItem('Rating', '4.8'),
+                          const SizedBox(width: 32),
+                          _buildStatItem('Status', isDue ? 'Blocked' : 'Active'),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
-        ),
-      ),
-      const SizedBox(width: 12),
-      GestureDetector(
-        onTap: _showVerificationDetails,
-        child: Container(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: theme.colorScheme.primary.withValues(alpha: 0.1), width: 2),
+          
+          const SizedBox(height: 40),
+          Text(
+            'Service Breakdown',
+            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
           ),
-          child: const CircleAvatar(
-            radius: 18,
-            backgroundColor: Color(0xFFF1F4F9),
-            child: Icon(Icons.person_rounded, size: 22, color: Color(0xFF1A73E8)),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(child: _buildInfoSquare(theme, Icons.history_rounded, 'Ride History', 'See past activity')),
+              const SizedBox(width: 16),
+              Expanded(child: _buildInfoSquare(theme, Icons.payments_rounded, 'Payments', 'Withdraw earnings')),
+            ],
           ),
+          const SizedBox(height: 16),
+          _buildQuickActionTile(theme, Icons.support_agent_rounded, 'Help & Support', 'Get help with your account'),
+          const SizedBox(height: 8),
+          _buildQuickActionTile(theme, Icons.info_outline_rounded, 'Terms & Conditions', 'View our policies'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatItem(String label, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12, fontWeight: FontWeight.w600),
         ),
+        Text(
+          value,
+          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildInfoSquare(ThemeData theme, IconData icon, String title, String subtitle) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFFF1F5F9)),
       ),
-      const SizedBox(width: 4),
-      IconButton(
-        icon: const Icon(Icons.logout_rounded, size: 22),
-        onPressed: _logout,
-        tooltip: 'Logout',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: theme.colorScheme.primary, size: 24),
+          const SizedBox(height: 16),
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+          Text(subtitle, style: TextStyle(color: Colors.grey[500], fontSize: 11, fontWeight: FontWeight.w600)),
+        ],
       ),
-      const SizedBox(width: 8),
-    ];
+    );
+  }
+
+  Widget _buildQuickActionTile(ThemeData theme, IconData icon, String title, String subtitle) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      leading: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: Colors.grey[100], shape: BoxShape.circle),
+        child: Icon(icon, color: Colors.grey[700], size: 20),
+      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+      subtitle: Text(subtitle, style: TextStyle(color: Colors.grey[500], fontSize: 12)),
+      trailing: const Icon(Icons.chevron_right_rounded, color: Colors.grey),
+      onTap: () {},
+    );
+  }
+
+  // --- Account View ---
+  Widget _buildAccountView(ThemeData theme) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        children: [
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: theme.colorScheme.primary.withValues(alpha: 0.1), width: 4),
+            ),
+            child: const CircleAvatar(
+              radius: 50,
+              backgroundColor: Color(0xFFF1F5F9),
+              child: Icon(Icons.person_rounded, size: 50, color: Color(0xFF475569)),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            _driver?.name ?? 'Complete your profile',
+            style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
+          ),
+          Text(
+            _driver?.phone ?? '',
+            style: theme.textTheme.bodyMedium?.copyWith(color: Colors.grey[500], fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 40),
+          _buildAccountItem(theme, Icons.email_rounded, 'Email', _driver?.email ?? 'Not set'),
+          _buildAccountItem(theme, Icons.location_city_rounded, 'City', _driver?.city ?? 'Not set'),
+          _buildAccountItem(theme, Icons.language_rounded, 'Language', _driver?.language ?? 'English'),
+          const SizedBox(height: 24),
+          Divider(color: Colors.grey[100]),
+          const SizedBox(height: 12),
+          TextButton.icon(
+            onPressed: _logout,
+            icon: const Icon(Icons.logout_rounded, color: Colors.redAccent),
+            label: const Text('Logout Session', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAccountItem(ThemeData theme, IconData icon, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24.0),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: Colors.grey[50], borderRadius: BorderRadius.circular(12)),
+            child: Icon(icon, size: 20, color: Colors.grey[600]),
+          ),
+          const SizedBox(width: 16),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: TextStyle(color: Colors.grey[500], fontSize: 12, fontWeight: FontWeight.w600)),
+              Text(value, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // --- Helpers ---
+  Color _getStatusColor() {
+    if (_status == null) return Colors.grey;
+    final vs = _status!.verificationStatus.toUpperCase();
+    if (vs == 'VERIFIED') return const Color(0xFF10B981);
+    if (vs == 'DL_SUBMITTED') return const Color(0xFFF59E0B);
+    if (vs == 'REJECTED') return const Color(0xFFEF4444);
+    return const Color(0xFFEF4444);
+  }
+
+  IconData _getStatusIcon() {
+    if (_status == null) return Icons.help_outline_rounded;
+    final vs = _status!.verificationStatus.toUpperCase();
+    if (vs == 'VERIFIED') return Icons.verified_rounded;
+    if (vs == 'DL_SUBMITTED') return Icons.pending_actions_rounded;
+    return Icons.error_outline_rounded;
+  }
+
+  String _getStatusText() {
+    if (_status == null) return 'Unknown';
+    switch (_status!.verificationStatus.toUpperCase()) {
+      case 'DL_SUBMITTED': return 'In Review';
+      case 'VERIFIED': return 'Verified';
+      case 'REJECTED': return 'Rejected';
+      default: return 'Not Verified';
+    }
   }
 
   void _showVerificationDetails() {
@@ -217,11 +698,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   color: statusColor.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(
-                  _getStatusIcon(),
-                  size: 56,
-                  color: statusColor,
-                ),
+                child: Icon(_getStatusIcon(), size: 56, color: statusColor),
               ),
               const SizedBox(height: 24),
               Text(
@@ -258,18 +735,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
               const SizedBox(height: 32),
-              if ((_driverStatus?.isNotVerified ?? false) || (_driverStatus?.isRejected ?? false))
+              if (_status?.verificationStatus.toUpperCase() == 'NOT_VERIFIED' || _status?.verificationStatus.toUpperCase() == 'REJECTED')
                 ElevatedButton(
                   onPressed: () {
                     Navigator.pop(context);
                     context.push('/dl-verification');
                   },
                   child: const Text('Complete Verification'),
-                ),
-              if ((_driverStatus?.isVerified ?? false) || (_driverStatus?.isDLSubmitted ?? false))
-                OutlinedButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Got it'),
                 ),
               const SizedBox(height: 16),
             ],
@@ -280,15 +752,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   String _getStatusDescription() {
-    if (_driverStatus == null) return 'No status information available.';
-    if (_driverStatus!.isVerified) {
+    if (_status == null) return 'No status information available.';
+    final vs = _status!.verificationStatus.toUpperCase();
+    if (vs == 'VERIFIED') {
       return 'Congratulations! You are now a verified partner. You can start accepting ride requests and grow your earnings.';
     }
-    if (_driverStatus!.isDLSubmitted) {
+    if (vs == 'DL_SUBMITTED') {
       return 'We have received your documents. Our team is currently reviewing them. Usually, this takes 24-48 hours.';
     }
-    if (_driverStatus!.isRejected) {
-      return 'Unfortunately, your verification was not successful. This could be due to unclear document photos. Please try again.';
+    if (vs == 'REJECTED') {
+      return 'Unfortunately, your verification was not successful. Please try again.';
     }
     return 'To start driving and earning with us, we need to verify your driving license. It only takes a few minutes!';
   }
@@ -336,21 +809,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               child: const Icon(Icons.wifi_off_rounded, size: 64, color: Colors.redAccent),
             ),
             const SizedBox(height: 32),
-            Text(
-              'Oops! Something went wrong',
-              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-            ),
+            Text('Oops! Something went wrong', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 12),
-            Text(
-              _errorMessage!,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey[600], height: 1.5),
-            ),
+            Text(_errorMessage!, textAlign: TextAlign.center, style: TextStyle(color: Colors.grey[600], height: 1.5)),
             const SizedBox(height: 32),
             SizedBox(
               width: 200,
               child: ElevatedButton.icon(
-                onPressed: _loadDriverStatus,
+                onPressed: _loadAllData,
                 icon: const Icon(Icons.refresh_rounded, size: 20),
                 label: const Text('Retry'),
               ),
@@ -360,260 +826,5 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
     );
   }
-
-  Widget _buildContent(ThemeData theme) {
-    final isDue = _driverStatus != null && _driverStatus!.dueAmount > 0;
-    
-    return SingleChildScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Welcome Message
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Welcome Back!',
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: Colors.grey[600],
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      'Ready to Drive?',
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (_driverStatus?.isVerified ?? false)
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(Icons.notifications_active_rounded, color: theme.colorScheme.primary),
-                ),
-            ],
-          ),
-          const SizedBox(height: 32),
-
-          // Due Amount Card (Premium)
-          Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: isDue 
-                  ? [const Color(0xFFFEF2F2), const Color(0xFFFEE2E2)]
-                  : [const Color(0xFF1A73E8), const Color(0xFF1557B0)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(28),
-              boxShadow: [
-                BoxShadow(
-                  color: (isDue ? Colors.red : theme.colorScheme.primary).withValues(alpha: 0.2),
-                  blurRadius: 20,
-                  offset: const Offset(0, 10),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(28),
-              child: Stack(
-                children: [
-                  Positioned(
-                    right: -20,
-                    top: -20,
-                    child: CircleAvatar(
-                      radius: 60,
-                      backgroundColor: Colors.white.withValues(alpha: 0.1),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(32.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Icon(
-                                Icons.account_balance_wallet_rounded,
-                                color: isDue ? Colors.redAccent : Colors.white,
-                                size: 24,
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Text(
-                              'Wallet Balance',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                color: isDue ? Colors.red[800] : Colors.white.withValues(alpha: 0.9),
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 24),
-                        Text(
-                          '₹${_driverStatus?.dueAmount.toStringAsFixed(2) ?? '0.00'}',
-                          style: theme.textTheme.displaySmall?.copyWith(
-                            fontWeight: FontWeight.w900,
-                            color: isDue ? Colors.red[900] : Colors.white,
-                            letterSpacing: -1,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          isDue ? 'Outstanding due amount' : 'No outstanding dues',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: isDue ? Colors.red[700] : Colors.white70,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          
-          const SizedBox(height: 32),
-          
-          // Quick Actions Section
-          Text(
-            'Quick Actions',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.2,
-            ),
-          ),
-          const SizedBox(height: 16),
-          _buildQuickActionGrid(theme),
-          
-          const SizedBox(height: 32),
-          
-          // Insight / Info Card
-          if (_driverStatus?.isNotVerified ?? false)
-            _buildActionRequiredCard(theme),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildQuickActionGrid(ThemeData theme) {
-    return GridView.count(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      crossAxisCount: 3,
-      mainAxisSpacing: 16,
-      crossAxisSpacing: 16,
-      childAspectRatio: 0.9,
-      children: [
-        _buildActionItem(theme, Icons.history_rounded, 'History', Colors.orange),
-        _buildActionItem(theme, Icons.settings_rounded, 'Settings', Colors.blueGrey),
-        _buildActionItem(theme, Icons.help_center_rounded, 'Support', Colors.teal),
-      ],
-    );
-  }
-
-  Widget _buildActionItem(ThemeData theme, IconData icon, String label, Color color) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        onTap: () {},
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.grey[100]!),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, color: color, size: 24),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                label,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: Colors.black87,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildActionRequiredCard(ThemeData theme) {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF9DB),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFFFFF2B2)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Finish account setup',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: const Color(0xFF664D03),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Upload your DL to start working.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: const Color(0xFF664D03),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 16),
-          ElevatedButton(
-            onPressed: () => context.push('/dl-verification'),
-            style: ElevatedButton.styleFrom(
-              minimumSize: const Size(80, 40),
-              backgroundColor: const Color(0xFFF08C00),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            child: const Text('Start', style: TextStyle(fontSize: 14)),
-          ),
-        ],
-      ),
-    );
-  }
 }
+

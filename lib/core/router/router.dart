@@ -5,7 +5,7 @@ import 'package:rentadriver_companion/core/api/api_client.dart';
 import 'package:rentadriver_companion/core/storage/secure_storage.dart';
 import 'package:rentadriver_companion/features/auth/otp_input_screen.dart';
 import 'package:rentadriver_companion/features/auth/phone_input_screen.dart';
-import 'package:rentadriver_companion/features/home/driver_status_service.dart';
+import 'package:rentadriver_companion/features/home/home_service.dart';
 import 'package:rentadriver_companion/features/home/home_screen.dart';
 import 'package:rentadriver_companion/features/profile/profile_input_screen.dart';
 import 'package:rentadriver_companion/pages/dl_verification_page.dart';
@@ -30,10 +30,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       // If authenticated and on auth screens, check driver status
       if (isAuthenticated && isGoingToAuth) {
         try {
-          final statusService = DriverStatusService(
+          final homeService = HomeService(
             apiClient: ApiClient(secureStorage: secureStorage),
           );
-          await statusService.getStatus();
+          await homeService.getStatus();
           return '/home'; // Token is valid, go to home
         } catch (e) {
           // Token invalid, clear and stay on phone
