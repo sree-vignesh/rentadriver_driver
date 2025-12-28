@@ -7,6 +7,7 @@ import 'package:rentadriver_companion/features/auth/otp_input_screen.dart';
 import 'package:rentadriver_companion/features/auth/phone_input_screen.dart';
 import 'package:rentadriver_companion/features/home/home_service.dart';
 import 'package:rentadriver_companion/features/home/home_screen.dart';
+import 'package:rentadriver_companion/features/home/ride_history_screen.dart';
 import 'package:rentadriver_companion/features/profile/profile_input_screen.dart';
 import 'package:rentadriver_companion/pages/dl_verification_page.dart';
 
@@ -70,6 +71,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/dl-verification',
         builder: (context, state) => const DlVerificationPage(),
+      ),
+      GoRoute(
+        path: '/ride-history',
+        builder: (context, state) => const RideHistoryScreen(),
       ),
     ],
     errorBuilder: (context, state) {

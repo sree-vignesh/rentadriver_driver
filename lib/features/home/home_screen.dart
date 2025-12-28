@@ -505,9 +505,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           const SizedBox(height: 16),
           Row(
             children: [
-              Expanded(child: _buildInfoSquare(theme, Icons.history_rounded, 'Ride History', 'See past activity')),
+              Expanded(
+                child: _buildInfoSquare(
+                  theme: theme,
+                  icon: Icons.history_rounded,
+                  title: 'Ride History',
+                  subtitle: 'See past activity',
+                  onTap: () => context.push('/ride-history'),
+                ),
+              ),
               const SizedBox(width: 16),
-              Expanded(child: _buildInfoSquare(theme, Icons.payments_rounded, 'Payments', 'Withdraw earnings')),
+              Expanded(
+                child: _buildInfoSquare(
+                  theme: theme,
+                  icon: Icons.payments_rounded,
+                  title: 'Payments',
+                  subtitle: 'See your earnings',
+                  onTap: () {},
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 16),
@@ -535,22 +551,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Widget _buildInfoSquare(ThemeData theme, IconData icon, String title, String subtitle) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: theme.colorScheme.primary, size: 24),
-          const SizedBox(height: 16),
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-          Text(subtitle, style: TextStyle(color: Colors.grey[500], fontSize: 11, fontWeight: FontWeight.w600)),
-        ],
+  Widget _buildInfoSquare({
+    required ThemeData theme,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(24),
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: const Color(0xFFF1F5F9)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: theme.colorScheme.primary, size: 24),
+            const SizedBox(height: 16),
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+            Text(subtitle, style: TextStyle(color: Colors.grey[500], fontSize: 11, fontWeight: FontWeight.w600)),
+          ],
+        ),
       ),
     );
   }
