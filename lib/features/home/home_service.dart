@@ -50,7 +50,10 @@ class HomeService {
 
   Future<Ride> acceptRide(String rideId) async {
     try {
-      final response = await _apiClient.post('/rides/$rideId/accept');
+      final response = await _apiClient.post(
+        '/rides/$rideId/accept',
+        data: {},
+      );
       if (response.data['success'] == true) {
         return Ride.fromJson(response.data['ride']);
       }
