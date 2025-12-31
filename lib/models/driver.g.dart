@@ -18,12 +18,15 @@ Driver _$DriverFromJson(Map<String, dynamic> json) => Driver(
   rides: (json['rides'] as List<dynamic>?)
       ?.map((e) => Ride.fromJson(e as Map<String, dynamic>))
       .toList(),
-  payments: (json['payments'] as List<dynamic>?)
-      ?.map((e) => Payment.fromJson(e as Map<String, dynamic>))
+  driverDues: (json['driverDues'] as List<dynamic>?)
+      ?.map((e) => DriverDue.fromJson(e as Map<String, dynamic>))
       .toList(),
   drivingLicenses: (json['drivingLicenses'] as List<dynamic>?)
       ?.map((e) => DrivingLicense.fromJson(e as Map<String, dynamic>))
       .toList(),
+  totalOutstandingDues: json['totalOutstandingDues'] == null
+      ? 0.0
+      : toDouble(json['totalOutstandingDues']),
 );
 
 Map<String, dynamic> _$DriverToJson(Driver instance) => <String, dynamic>{
@@ -36,21 +39,26 @@ Map<String, dynamic> _$DriverToJson(Driver instance) => <String, dynamic>{
   'verificationStatus': instance.verificationStatus,
   'accountStatus': instance.accountStatus,
   'rides': instance.rides,
-  'payments': instance.payments,
+  'driverDues': instance.driverDues,
   'drivingLicenses': instance.drivingLicenses,
+  'totalOutstandingDues': instance.totalOutstandingDues,
 };
 
-Payment _$PaymentFromJson(Map<String, dynamic> json) => Payment(
+DriverDue _$DriverDueFromJson(Map<String, dynamic> json) => DriverDue(
   id: json['id'] as String,
-  due: toDouble(json['due']),
-  paid: toDouble(json['paid']),
+  collectedAmount: toDouble(json['collectedAmount']),
+  commissionRate: toDouble(json['commissionRate']),
+  commissionAmount: toDouble(json['commissionAmount']),
+  status: json['status'] as String,
   createdAt: DateTime.parse(json['createdAt'] as String),
 );
 
-Map<String, dynamic> _$PaymentToJson(Payment instance) => <String, dynamic>{
+Map<String, dynamic> _$DriverDueToJson(DriverDue instance) => <String, dynamic>{
   'id': instance.id,
-  'due': instance.due,
-  'paid': instance.paid,
+  'collectedAmount': instance.collectedAmount,
+  'commissionRate': instance.commissionRate,
+  'commissionAmount': instance.commissionAmount,
+  'status': instance.status,
   'createdAt': instance.createdAt.toIso8601String(),
 };
 

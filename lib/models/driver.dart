@@ -17,8 +17,11 @@ class Driver {
   @JsonKey(defaultValue: 'ACTIVE')
   final String accountStatus;
   final List<Ride>? rides;
-  final List<Payment>? payments;
+  @JsonKey(name: 'driverDues')
+  final List<DriverDue>? driverDues;
   final List<DrivingLicense>? drivingLicenses;
+  @JsonKey(fromJson: toDouble, defaultValue: 0.0)
+  final double totalOutstandingDues;
 
   Driver({
     required this.id,
@@ -30,8 +33,9 @@ class Driver {
     this.verificationStatus = 'NOT_VERIFIED',
     this.accountStatus = 'ACTIVE',
     this.rides,
-    this.payments,
+    this.driverDues,
     this.drivingLicenses,
+    this.totalOutstandingDues = 0.0,
   });
 
   factory Driver.fromJson(Map<String, dynamic> json) => _$DriverFromJson(json);
@@ -39,26 +43,42 @@ class Driver {
 
   bool get isBlocked => accountStatus.toUpperCase() == 'PAYMENT_BLOCKED';
   bool get isVerified => verificationStatus.toUpperCase() == 'VERIFIED';
+
+  Ride? get activeRide {
+    if (rides == null) return null;
+    try {
+      return rides!.firstWhere(
+        (r) => r.isAccepted || r.isStarted,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 }
 
 @JsonSerializable()
-class Payment {
+class DriverDue {
   final String id;
   @JsonKey(fromJson: toDouble)
-  final double due;
+  final double collectedAmount;
   @JsonKey(fromJson: toDouble)
-  final double paid;
+  final double commissionRate;
+  @JsonKey(fromJson: toDouble)
+  final double commissionAmount;
+  final String status;
   final DateTime createdAt;
 
-  Payment({
+  DriverDue({
     required this.id,
-    required this.due,
-    required this.paid,
+    required this.collectedAmount,
+    required this.commissionRate,
+    required this.commissionAmount,
+    required this.status,
     required this.createdAt,
   });
 
-  factory Payment.fromJson(Map<String, dynamic> json) => _$PaymentFromJson(json);
-  Map<String, dynamic> toJson() => _$PaymentToJson(this);
+  factory DriverDue.fromJson(Map<String, dynamic> json) => _$DriverDueFromJson(json);
+  Map<String, dynamic> toJson() => _$DriverDueToJson(this);
 }
 
 @JsonSerializable()

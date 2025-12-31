@@ -63,6 +63,32 @@ class HomeService {
     }
   }
 
+  Future<Ride> startRide(String rideId) async {
+    try {
+      final response = await _apiClient.post(
+        '/rides/$rideId/start',
+        data: {},
+      );
+      return Ride.fromJson(response.data);
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  Future<Ride> completeRide(String rideId, double actualCollected) async {
+    try {
+      final response = await _apiClient.post(
+        '/rides/$rideId/complete',
+        data: {
+          'actualCollected': actualCollected,
+        },
+      );
+      return Ride.fromJson(response.data);
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
   Future<Map<String, dynamic>> getTotalDue() async {
     try {
       final response = await _apiClient.get('/driver/total-due');

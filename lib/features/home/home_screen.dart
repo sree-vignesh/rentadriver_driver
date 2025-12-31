@@ -21,6 +21,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   DriverStatus? _status;
   Driver? _driver;
   List<Ride> _rides = [];
+  Ride? _activeRide;
   bool _isLoading = true;
   String? _errorMessage;
 
@@ -51,6 +52,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           _status = results[0] as DriverStatus;
           _driver = results[1] as Driver;
           _rides = results[2] as List<Ride>;
+          _activeRide = _driver?.activeRide;
           _isLoading = false;
         });
       }
@@ -214,7 +216,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   // --- Marketplace View ---
   Widget _buildMarketplaceView(ThemeData theme) {
-    if (_rides.isEmpty) {
+    if (_rides.isEmpty && _activeRide == null) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -246,13 +248,219 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return RefreshIndicator(
       onRefresh: _loadAllData,
-      child: ListView.separated(
+      child: ListView(
         padding: const EdgeInsets.all(20),
-        itemCount: _rides.length,
-        separatorBuilder: (context, index) => const SizedBox(height: 16),
-        itemBuilder: (context, index) => _buildRideCard(theme, _rides[index]),
+        children: [
+          if (_activeRide != null) ...[
+            Text(
+              'Active Ride',
+              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 12),
+            _buildActiveRideCard(theme, _activeRide!),
+            const SizedBox(height: 32),
+            if (_rides.isNotEmpty) ...[
+              Text(
+                'Available Marketplace',
+                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 12),
+            ],
+          ],
+          ..._rides.map((ride) => Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: _buildRideCard(theme, ride),
+          )),
+        ],
       ),
     );
+  }
+
+  Widget _buildActiveRideCard(ThemeData theme, Ride ride) {
+    final isStarted = ride.isStarted;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF0F172A),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: theme.colorScheme.primary.withValues(alpha: 0.2),
+            blurRadius: 20,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  isStarted ? 'IN PROGRESS' : 'ACCEPTED',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '₹${ride.fare.toStringAsFixed(0)}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 20,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          _buildLocationRow(Icons.radio_button_checked_rounded, Colors.blueAccent, ride.start, textColor: Colors.white),
+          const SizedBox(height: 12),
+          _buildLocationRow(Icons.location_on_rounded, Colors.redAccent, ride.end, textColor: Colors.white),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Customer',
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12),
+                    ),
+                    Text(
+                      ride.customerName,
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16),
+                    ),
+                  ],
+                ),
+              ),
+              if (!isStarted)
+                ElevatedButton(
+                  onPressed: () => _startRide(ride),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFF0F172A),
+                    minimumSize: const Size(100, 48),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  child: const Text('Start Ride', style: TextStyle(fontWeight: FontWeight.w900)),
+                )
+              else
+                ElevatedButton(
+                  onPressed: () => _showCompletionDialog(ride),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.greenAccent,
+                    foregroundColor: const Color(0xFF0F172A),
+                    minimumSize: const Size(100, 48),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  child: const Text('Complete', style: TextStyle(fontWeight: FontWeight.w900)),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _startRide(Ride ride) async {
+    try {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(child: CircularProgressIndicator()),
+      );
+
+      await ref.read(homeServiceProvider).startRide(ride.id);
+      
+      if (mounted) {
+        Navigator.pop(context);
+        _loadAllData();
+      }
+    } catch (e) {
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString()), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  void _showCompletionDialog(Ride ride) {
+    final controller = TextEditingController(text: ride.fare.toStringAsFixed(0));
+    
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Complete Ride', style: TextStyle(fontWeight: FontWeight.w900)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Enter actual amount collected from user:', style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                prefixText: '₹ ',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () {
+              final amount = double.tryParse(controller.text) ?? ride.fare;
+              Navigator.pop(context);
+              _completeRide(ride, amount);
+            },
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _completeRide(Ride ride, double amount) async {
+    try {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(child: CircularProgressIndicator()),
+      );
+
+      await ref.read(homeServiceProvider).completeRide(ride.id, amount);
+      
+      if (mounted) {
+        Navigator.pop(context);
+        _loadAllData();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ride completed successfully!'), backgroundColor: Colors.green),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString()), backgroundColor: Colors.red),
+        );
+      }
+    }
   }
 
   Widget _buildRideCard(ThemeData theme, Ride ride) {
@@ -333,18 +541,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ],
                 ),
               ),
-              ElevatedButton(
-                onPressed: isBlocked ? null : () => _acceptRide(ride),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: isBlocked ? Colors.grey[200] : theme.colorScheme.primary,
-                  minimumSize: const Size(120, 48),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              if (_activeRide == null)
+                ElevatedButton(
+                  onPressed: isBlocked ? null : () => _acceptRide(ride),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isBlocked ? Colors.grey[200] : theme.colorScheme.primary,
+                    minimumSize: const Size(120, 48),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  child: Text(
+                    isBlocked ? 'Blocked' : 'Accept Ride',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
                 ),
-                child: Text(
-                  isBlocked ? 'Blocked' : 'Accept Ride',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
             ],
           ),
         ],
@@ -352,7 +561,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Widget _buildLocationRow(IconData icon, Color color, String address) {
+  Widget _buildLocationRow(IconData icon, Color color, String address, {Color textColor = const Color(0xFF334155)}) {
     return Row(
       children: [
         Icon(icon, size: 18, color: color),
@@ -362,9 +571,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             address,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontWeight: FontWeight.w600,
-              color: Color(0xFF334155),
+              color: textColor,
               fontSize: 14,
             ),
           ),

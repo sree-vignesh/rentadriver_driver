@@ -17,6 +17,8 @@ Ride _$RideFromJson(Map<String, dynamic> json) => Ride(
   status: json['status'] as String? ?? 'OPEN',
   start: json['start'] as String? ?? '',
   end: json['end'] as String? ?? '',
+  actualCollected: toDouble(json['actualCollected']),
+  actualDistance: toDouble(json['actualDistance']),
   date: toDateTime(json['date']),
   time: json['time'] as String? ?? '',
 );
@@ -32,6 +34,8 @@ Map<String, dynamic> _$RideToJson(Ride instance) => <String, dynamic>{
   'status': instance.status,
   'start': instance.start,
   'end': instance.end,
+  'actualCollected': instance.actualCollected,
+  'actualDistance': instance.actualDistance,
   'date': instance.date.toIso8601String(),
   'time': instance.time,
 };

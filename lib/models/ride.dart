@@ -22,6 +22,10 @@ class Ride {
   final String start;
   @JsonKey(defaultValue: '')
   final String end;
+  @JsonKey(fromJson: toDouble)
+  final double? actualCollected;
+  @JsonKey(fromJson: toDouble)
+  final double? actualDistance;
   @JsonKey(fromJson: toDateTime)
   final DateTime date;
   @JsonKey(defaultValue: '')
@@ -38,6 +42,8 @@ class Ride {
     this.status = 'OPEN',
     this.start = '',
     this.end = '',
+    this.actualCollected,
+    this.actualDistance,
     DateTime? date,
     this.time = '',
   }) : date = date ?? DateTime.fromMillisecondsSinceEpoch(0);
@@ -47,5 +53,6 @@ class Ride {
 
   bool get isOpen => status.toUpperCase() == 'OPEN';
   bool get isAccepted => status.toUpperCase() == 'ACCEPTED';
+  bool get isStarted => status.toUpperCase() == 'STARTED';
   bool get isCompleted => status.toUpperCase() == 'COMPLETED';
 }
